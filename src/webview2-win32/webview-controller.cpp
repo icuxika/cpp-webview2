@@ -1,10 +1,13 @@
-#include "webview2-win32/webview-controller.h"
+#include <utility>
+
 #include "WebView2.h"
+#include "webview2-win32/webview-controller.h"
 
 using namespace Microsoft::WRL;
 
 namespace v1_webview2_win32 {
-    WebviewController::WebviewController(HWND hwnd) : hwnd(hwnd) {}
+    WebviewController::WebviewController(HWND hwnd, std::wstring distPath)
+        : hwnd(hwnd), distPath(std::move(distPath)) {}
 
     WebviewController::~WebviewController() {
         if (webviewController) {
@@ -45,10 +48,8 @@ namespace v1_webview2_win32 {
                         webviewController->put_Bounds(bounds);
 
                         if (auto webview3 = webview.try_query<ICoreWebView2_3>()) {
-                            webview3->SetVirtualHostNameToFolderMapping(
-                                L"appassets.example",
-                                L"C:\\Users\\icuxika\\CLionProjects\\cpp-webview2\\frontend\\dist",
-                                COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
+                            webview3->SetVirtualHostNameToFolderMapping(L"appassets.example", distPath.c_str(),
+                                                                        COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
                         }
 
                         // webview->OpenDevToolsWindow();

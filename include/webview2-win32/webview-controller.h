@@ -11,13 +11,14 @@
 namespace v1_webview2_win32 {
     class WebviewController {
       public:
-        WebviewController(HWND hwnd);
+        WebviewController(HWND hwnd, std::wstring distPath);
         ~WebviewController();
         void Initialize();
         void Resize(const RECT &bounds) const;
 
       private:
         HWND hwnd;
+        std::wstring distPath;
         wil::com_ptr<ICoreWebView2Controller> webviewController;
         wil::com_ptr<ICoreWebView2> webview;
     };

@@ -20,7 +20,7 @@ namespace v1_platform_win32 {
         nid.uID = 1;
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.uCallbackMessage = WM_USER + 1;
-        nid.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+        nid.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(301));
         StringCchCopy(nid.szTip, ARRAYSIZE(nid.szTip), windowName);
         Shell_NotifyIcon(NIM_ADD, &nid);
 

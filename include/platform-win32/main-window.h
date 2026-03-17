@@ -42,12 +42,12 @@ namespace v1_platform_win32 {
             wc.cbClsExtra = 0;
             wc.cbWndExtra = 0;
             wc.hInstance = GetModuleHandle(nullptr);
-            wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+            wc.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(301));
             wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
             wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
             wc.lpszMenuName = nullptr;
             wc.lpszClassName = ClassName();
-            wc.hIconSm = LoadIcon(nullptr, IDI_APPLICATION);
+            wc.hIconSm = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(301));
             RegisterClassEx(&wc);
 
             m_hwnd = CreateWindowEx(dwExStyle, ClassName(), WindowName(), dwStyle, x, y, nWidth, nHeight, hWndParent,

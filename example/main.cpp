@@ -1,3 +1,4 @@
+#include "platform-win32/common-util.h"
 #include "platform-win32/main-window.h"
 #include "platform-win32/singleton.h"
 #include "webview2-win32/webview-controller.h"
@@ -12,33 +13,6 @@
 
 inline constexpr auto className = L"CppWebview2Class";
 inline constexpr auto windowName = L"CppWebview2";
-
-std::filesystem::path GetLocalAppDataFolder() {
-    PWSTR path = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &path))) {
-        const std::filesystem::path localAppData(path);
-        CoTaskMemFree(path);
-        std::filesystem::path appPath = localAppData / L"CppWebview2";
-        std::filesystem::create_directories(appPath);
-        return appPath;
-    }
-    throw std::runtime_error("Get LOCALAPPDATA failed");
-}
-
-std::vector<char> LoadDataFromResource(const int id, const LPCWSTR type) {
-    const HRSRC hRes = FindResource(nullptr, MAKEINTRESOURCE(id), type);
-    DWORD size = SizeofResource(GetModuleHandle(nullptr), hRes);
-    HGLOBAL hGlobal = LoadResource(GetModuleHandle(nullptr), hRes);
-    LPVOID pBuffer = LockResource(hGlobal);
-    std::vector<char> buffer(size);
-    memcpy(buffer.data(), pBuffer, size);
-    return buffer;
-}
-
-std::string LoadStringFromResource(const int id, const LPCWSTR type) {
-    auto data = LoadDataFromResource(id, type);
-    return {data.begin(), data.end()};
-}
 
 std::string_view TrimLeft(const std::string_view s) noexcept {
     size_t i = 0;
@@ -64,8 +38,8 @@ std::string TrimCopy(std::string_view s) {
 }
 
 std::filesystem::path GetDistFolder() {
-    std::string version = LoadStringFromResource(999, RT_RCDATA);
-    std::filesystem::path appAssets = GetLocalAppDataFolder() / L"appAssets";
+    std::string version = v1_platform_win32::CommonUtil::LoadStringFromResource(999, RT_RCDATA);
+    std::filesystem::path appAssets = v1_platform_win32::CommonUtil::GetLocalAppDataFolder(windowName) / L"appAssets";
     std::filesystem::create_directories(appAssets);
     std::filesystem::path verFile = appAssets / L".ver";
     std::filesystem::path dist = appAssets / L"dist";
@@ -83,7 +57,7 @@ std::filesystem::path GetDistFolder() {
     std::filesystem::remove_all(dist);
     std::filesystem::create_directories(dist);
 
-    std::string index = LoadStringFromResource(1000, RT_RCDATA);
+    std::string index = v1_platform_win32::CommonUtil::LoadStringFromResource(1000, RT_RCDATA);
     std::unordered_map<int, std::string> map;
     std::istringstream ss(index);
     std::string line;
@@ -101,7 +75,7 @@ std::filesystem::path GetDistFolder() {
     }
 
     for (auto &[id, rel] : map) {
-        std::vector<char> data = LoadDataFromResource(id, RT_RCDATA);
+        std::vector<char> data = v1_platform_win32::CommonUtil::LoadDataFromResource(id, RT_RCDATA);
 
         std::filesystem::path fullPath = dist / Trim(rel);
         std::filesystem::create_directories(fullPath.parent_path());
@@ -128,8 +102,6 @@ int main(int argc, char *argv[]) {
     }
     std::cout << "argv[" << argc << "] == " << static_cast<void *>(argv[argc]) << std::endl;
 
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
     std::unique_ptr<v1_platform_win32::Singleton> singletonPtr =
         std::make_unique<v1_platform_win32::Singleton>(className, windowName, windowName);
 
@@ -140,12 +112,14 @@ int main(int argc, char *argv[]) {
 
     v1_platform_win32::MainWindow mainWindow(className, windowName);
     if (!mainWindow.Create()) {
-        return 0;
+        return -1;
     }
 
     mainWindow.Show();
 
-    v1_webview2_win32::WebviewController webviewController(mainWindow.Window(), GetDistFolder().wstring());
+    v1_webview2_win32::WebviewController webviewController(
+        mainWindow.Window(), GetDistFolder().wstring(),
+        v1_platform_win32::CommonUtil::GetLocalAppDataFolder(windowName).wstring());
     webviewController.Initialize();
     mainWindow.sizeChangeCallback = [&webviewController](const RECT &bounds) { webviewController.Resize(bounds); };
 

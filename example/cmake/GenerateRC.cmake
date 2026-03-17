@@ -1,7 +1,7 @@
 message(STATUS "===== cmake/GenerateRC.cmake Start =====")
 
 file(WRITE "${GENERATED_RC}" "")
-file(APPEND "${GENERATED_RC}" "1 RT_MANIFEST \"${MANIFEST_PATH}\"\n")
+file(APPEND "${GENERATED_RC}" "1 24 \"${MANIFEST_PATH}\"\n")
 file(APPEND "${GENERATED_RC}" "301 ICON \"${APP_ICON_PATH}\"\n")
 file(APPEND "${GENERATED_RC}" "302 RCDATA \"${BRIDGE_SCRIPT_PATH}\"\n")
 

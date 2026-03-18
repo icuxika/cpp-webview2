@@ -50,7 +50,7 @@ endforeach ()
 
 # 将资源映射写入 dist_map.txt
 # 该文件本身也会被嵌入到资源中
-file(APPEND "${DIST_MAP}" "${MAP_TEXT}")
+file(WRITE "${DIST_MAP}" "${MAP_TEXT}")
 
 # 计算 dist_map.txt 的 MD5，用作版本号
 # 当前端 dist 内容变化时，MD5 会变化

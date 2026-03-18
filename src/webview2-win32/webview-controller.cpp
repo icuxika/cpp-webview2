@@ -4,12 +4,21 @@
 #include "webview2-win32/webview-controller.h"
 
 #include <iostream>
+#include <shlwapi.h>
 
 using namespace Microsoft::WRL;
 
 namespace v1_webview2_win32 {
-    WebviewController::WebviewController(HWND hwnd, std::wstring distPath, std::wstring userDataFolder)
-        : hwnd(hwnd), distPath(std::move(distPath)), userDataFolder(std::move(userDataFolder)) {}
+    WebviewController::WebviewController(HWND hwnd, std::wstring userDataFolder, std::wstring distPath)
+        : hwnd(hwnd), userDataFolder(std::move(userDataFolder)), distPath(std::move(distPath)) {
+        isVirtualHostMapping = true;
+    }
+
+    WebviewController::WebviewController(HWND hwnd, std::wstring userDataFolder,
+                                         const std::unordered_map<std::wstring, int> &resourceMap)
+        : hwnd(hwnd), userDataFolder(std::move(userDataFolder)), resourceMap(resourceMap) {
+        isVirtualHostMapping = false;
+    }
 
     WebviewController::~WebviewController() {
         if (webviewController) {
@@ -45,12 +54,9 @@ namespace v1_webview2_win32 {
                         GetClientRect(hwnd, &bounds);
                         webviewController->put_Bounds(bounds);
 
-                        if (auto webview3 = webview.try_query<ICoreWebView2_3>()) {
-                            webview3->SetVirtualHostNameToFolderMapping(L"appassets.example", distPath.c_str(),
-                                                                        COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
-                        }
-                        // webview->OpenDevToolsWindow();
-                        webview->Navigate(L"https://appassets.example/index.html");
+                        wil::com_ptr<ICoreWebView2_2> webview2;
+                        webview->QueryInterface(IID_PPV_ARGS(&webview2));
+                        webview2->get_Environment(&environment);
 
                         EventRegistrationToken token;
                         webview->add_NavigationStarting(
@@ -59,7 +65,7 @@ namespace v1_webview2_win32 {
                                     wil::unique_cotaskmem_string uri;
                                     args->get_Uri(&uri);
                                     std::wstring source(uri.get());
-                                    if (source.substr(0, 5) != L"https") {
+                                    if (!source.starts_with(L"https")) {
                                         args->put_Cancel(true);
                                     }
                                     return S_OK;
@@ -78,6 +84,60 @@ namespace v1_webview2_win32 {
                                 })
                                 .Get(),
                             &token);
+
+                        // MessageBox(nullptr, isVirtualHostMapping ? L"启用虚拟主机映射" : L"请求拦截",
+                        // L"提示", MB_OK);
+                        if (isVirtualHostMapping) {
+                            if (auto webview3 = webview.try_query<ICoreWebView2_3>()) {
+                                webview3->SetVirtualHostNameToFolderMapping(
+                                    std::wstring(hostName).c_str(), distPath.c_str(),
+                                    COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
+                            }
+                        } else {
+                            webview->AddWebResourceRequestedFilter(std::wstring(prefix).append(L"*").c_str(),
+                                                                   COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+                            webview->add_WebResourceRequested(
+                                Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+                                    [this](ICoreWebView2 *sender, ICoreWebView2WebResourceRequestedEventArgs *args) {
+                                        COREWEBVIEW2_WEB_RESOURCE_CONTEXT resourceContext;
+                                        args->get_ResourceContext(&resourceContext);
+
+                                        wil::com_ptr<ICoreWebView2WebResourceRequest> request;
+                                        args->get_Request(&request);
+
+                                        wil::unique_cotaskmem_string uri;
+                                        request->get_Uri(&uri);
+
+                                        std::wstring url(uri.get());
+
+                                        int id;
+                                        if (const std::wstring key = url.substr(prefix.length());
+                                            resourceMap.contains(key)) {
+                                            id = resourceMap[key];
+                                        } else {
+                                            return S_OK;
+                                        }
+
+                                        const wil::com_ptr<IStream> stream = LoadStreamFromResource(id);
+                                        if (!stream) {
+                                            return S_OK;
+                                        }
+                                        wil::com_ptr<ICoreWebView2WebResourceResponse> response;
+
+                                        // MessageBox(nullptr, url.c_str(), L"提示", MB_OK);
+                                        std::wstring header = GetContentTypeHeader(url);
+                                        environment->CreateWebResourceResponse(stream.get(), 200, L"OK", header.c_str(),
+                                                                               &response);
+                                        args->put_Response(response.get());
+                                        return S_OK;
+                                    })
+                                    .Get(),
+                                &token);
+                        }
+
+                        webview->OpenDevToolsWindow();
+                        webview->Navigate(std::wstring(prefix).append(L"index.html").c_str());
+
                         return S_OK;
                     }).Get());
                 return S_OK;
@@ -89,4 +149,58 @@ namespace v1_webview2_win32 {
             webviewController->put_Bounds(bounds);
         }
     }
+
+    wil::com_ptr<IStream> WebviewController::LoadStreamFromResource(int id) {
+        const HMODULE hModule = GetModuleHandle(nullptr);
+
+        HRSRC hRes = FindResource(hModule, MAKEINTRESOURCE(id), RT_RCDATA);
+        if (!hRes) {
+            return nullptr;
+        }
+
+        const DWORD size = SizeofResource(hModule, hRes);
+
+        const HGLOBAL hGlobal = LoadResource(hModule, hRes);
+        if (!hGlobal) {
+            return nullptr;
+        }
+
+        LPVOID pBuffer = LockResource(hGlobal);
+        if (!pBuffer) {
+            return nullptr;
+        }
+
+        return {SHCreateMemStream(static_cast<const BYTE *>(pBuffer), size)};
+    }
+
+    std::wstring WebviewController::GetContentTypeHeader(std::wstring url) {
+        std::wstring mediaType;
+        if (url.ends_with(L".html")) {
+            mediaType = L"text/html; charset=utf-8";
+        } else if (url.ends_with(L".js")) {
+            mediaType = L"text/javascript; charset=utf-8";
+        } else if (url.ends_with(L".css")) {
+            mediaType = L"text/css";
+        } else if (url.ends_with(L".gif")) {
+            mediaType = L"image/gif";
+        } else if (url.ends_with(L".jpg") || url.ends_with(L".jpeg")) {
+            mediaType = L"image/jpeg";
+        } else if (url.ends_with(L".png")) {
+            mediaType = L"image/png";
+        } else if (url.ends_with(L".svg")) {
+            mediaType = L"image/svg+xml";
+        } else if (url.ends_with(L".webp")) {
+            mediaType = L"image/webp";
+        } else if (url.ends_with(L".bmp")) {
+            mediaType = L"image/bmp";
+        } else if (url.ends_with(L".ico")) {
+            mediaType = L"image/x-icon";
+        } else if (url.ends_with(L".tif")) {
+            mediaType = L"image/tiff";
+        } else {
+            mediaType = L"application/octet-stream";
+        }
+        return std::wstring(L"Content-Type: ").append(mediaType);
+    }
+
 } // namespace v1_webview2_win32

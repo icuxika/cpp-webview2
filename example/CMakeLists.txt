@@ -30,7 +30,9 @@ add_custom_command(
 )
 
 add_executable(${EXAMPLE_NAME} main.cpp ${CMAKE_CURRENT_BINARY_DIR}/WindowsProject.rc)
+target_include_directories(${EXAMPLE_NAME} PUBLIC ${PROJECT_SOURCE_DIR}/third-party/include)
 target_link_libraries(${EXAMPLE_NAME} PRIVATE platform-win32 webview2-win32)
+target_link_libraries(${EXAMPLE_NAME} PRIVATE Shlwapi)
 target_compile_definitions(${EXAMPLE_NAME} PRIVATE UNICODE _UNICODE)
 target_compile_definitions(${EXAMPLE_NAME} PRIVATE
         $<$<CONFIG:Debug>:DEBUG_BUILD>

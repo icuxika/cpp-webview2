@@ -15,9 +15,10 @@ namespace v1_platform_win32 {
     }
 
     std::vector<char> CommonUtil::LoadDataFromResource(const int id, const LPCWSTR type) {
-        const HRSRC hRes = FindResource(nullptr, MAKEINTRESOURCE(id), type);
-        DWORD size = SizeofResource(GetModuleHandle(nullptr), hRes);
-        HGLOBAL hGlobal = LoadResource(GetModuleHandle(nullptr), hRes);
+        const HMODULE hModule = GetModuleHandle(nullptr);
+        const HRSRC hRes = FindResource(hModule, MAKEINTRESOURCE(id), type);
+        DWORD size = SizeofResource(hModule, hRes);
+        HGLOBAL hGlobal = LoadResource(hModule, hRes);
         LPVOID pBuffer = LockResource(hGlobal);
         std::vector<char> buffer(size);
         memcpy(buffer.data(), pBuffer, size);
@@ -27,5 +28,70 @@ namespace v1_platform_win32 {
     std::string CommonUtil::LoadStringFromResource(const int id, const LPCWSTR type) {
         auto data = LoadDataFromResource(id, type);
         return {data.begin(), data.end()};
+    }
+
+    std::string CommonUtil::WStringToString(const std::wstring &wStr) {
+        if (wStr.empty())
+            return {};
+
+        const int sizeNeededForMultiByte = WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            wStr.data(),
+            static_cast<int>(wStr.size()),
+            nullptr,
+            0,
+            nullptr,
+            nullptr
+            );
+        if (sizeNeededForMultiByte <= 0) {
+            return {};
+        }
+
+        std::string str(sizeNeededForMultiByte, 0);
+
+        WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            wStr.data(),
+            static_cast<int>(wStr.size()),
+            str.data(),
+            sizeNeededForMultiByte,
+            nullptr,
+            nullptr
+            );
+        return str;
+    }
+
+    std::wstring CommonUtil::StringToWString(const std::string &str) {
+        if (str.empty()) {
+            return {};
+        }
+
+        const int sizeNeededForWideChar = MultiByteToWideChar(
+            CP_UTF8,
+            0,
+            str.data(),
+            static_cast<int>(str.size()),
+            nullptr,
+            0
+            );
+
+        if (sizeNeededForWideChar <= 0) {
+            return {};
+        }
+
+        std::wstring wStr(sizeNeededForWideChar, L'\0');
+
+        MultiByteToWideChar(
+            CP_UTF8,
+            0,
+            str.data(),
+            static_cast<int>(str.size()),
+            wStr.data(),
+            sizeNeededForWideChar
+            );
+
+        return wStr;
     }
 } // namespace v1_platform_win32

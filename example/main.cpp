@@ -6,6 +6,7 @@
 #include <iostream>
 
 #include <Shlobj.h>
+#include <cxxopts/cxxopts.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -95,12 +96,37 @@ std::filesystem::path GetDistFolder() {
     return dist;
 }
 
+std::unordered_map<std::wstring, int> GetResourceMap() {
+    std::string index = v1_platform_win32::CommonUtil::LoadStringFromResource(1000, RT_RCDATA);
+    std::unordered_map<std::wstring, int> map;
+    std::istringstream ss(index);
+    std::string line;
+    while (std::getline(ss, line)) {
+        if (line.empty()) {
+            continue;
+        }
+        auto pos = line.find(':');
+        if (pos == std::string::npos) {
+            continue;
+        }
+        int id = std::stoi(line.substr(0, pos));
+        std::string rel = line.substr(pos + 1);
+        map[v1_platform_win32::CommonUtil::StringToWString(TrimCopy(rel))] = id;
+    }
+    return map;
+}
+
 int main(int argc, char *argv[]) {
     std::cout << "argc == " << argc << std::endl;
     for (int ndx{}; ndx != argc; ++ndx) {
         std::cout << "argv[" << ndx << "] == " << std::quoted(argv[ndx]) << std::endl;
     }
     std::cout << "argv[" << argc << "] == " << static_cast<void *>(argv[argc]) << std::endl;
+    cxxopts::Options options("CppWebview2", "CppWebview2");
+    options.add_options()("v,virtual", "Sets a mapping between a virtual host name and a folder path.",
+                          cxxopts::value<bool>()->default_value("false"));
+    auto result = options.parse(argc, argv);
+    bool enableVirtualHostMapping = result["virtual"].as<bool>();
 
     std::unique_ptr<v1_platform_win32::Singleton> singletonPtr =
         std::make_unique<v1_platform_win32::Singleton>(className, windowName, windowName);
@@ -117,11 +143,19 @@ int main(int argc, char *argv[]) {
 
     mainWindow.Show();
 
-    v1_webview2_win32::WebviewController webviewController(
-        mainWindow.Window(), GetDistFolder().wstring(),
-        v1_platform_win32::CommonUtil::GetLocalAppDataFolder(windowName).wstring());
-    webviewController.Initialize();
-    mainWindow.sizeChangeCallback = [&webviewController](const RECT &bounds) { webviewController.Resize(bounds); };
+    std::unique_ptr<v1_webview2_win32::WebviewController> webviewController;
+    if (enableVirtualHostMapping) {
+        webviewController = std::make_unique<v1_webview2_win32::WebviewController>(
+            mainWindow.Window(), v1_platform_win32::CommonUtil::GetLocalAppDataFolder(windowName).wstring(),
+            GetDistFolder().wstring());
+    } else {
+        webviewController = std::make_unique<v1_webview2_win32::WebviewController>(
+            mainWindow.Window(), v1_platform_win32::CommonUtil::GetLocalAppDataFolder(windowName).wstring(),
+            GetResourceMap());
+    }
+    webviewController->Initialize();
+
+    mainWindow.sizeChangeCallback = [&webviewController](const RECT &bounds) { webviewController->Resize(bounds); };
 
     mainWindow.RunMessageLoop();
     return 0;
